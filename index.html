@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>試閱男女主角標記</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<section id="login">
+  <form id="loginForm">
+    <h1>試閱男女主角標記</h1>
+    <label>Email <input id="email" type="email" autocomplete="username" required></label>
+    <label>密碼 <input id="password" type="password" autocomplete="current-password" required></label>
+    <button type="submit">登入</button>
+    <p id="loginMsg" class="err"></p>
+  </form>
+</section>
+
+<div id="app" hidden>
+  <header id="top">
+    <div class="row">
+      <h2 id="bookTitle">請從左側選一本書</h2>
+      <span id="sourceTabs"></span>
+      <span class="spacer"></span>
+      <span id="saveState"></span>
+      <span id="progress"></span>
+      <span id="who"></span>
+      <button id="logoutBtn" type="button">登出</button>
+    </div>
+    <div id="conflict" class="bar warn" hidden>
+      夥伴剛改過這本：<button id="reloadBtn" type="button">載入對方的版本</button>
+      <button id="overwriteBtn" type="button">仍要用我的版本覆蓋</button>
+    </div>
+    <div id="claimNote" class="bar"></div>
+    <div class="row fields">
+      <div class="field active" id="maleField" data-field="male">
+        <span class="label">男主</span><span class="chips"></span>
+        <span class="inputWrap"><input id="maleInput" placeholder="打字找候選，Enter 加入"><span class="sugg"></span></span>
+      </div>
+      <div class="field" id="femaleField" data-field="female">
+        <span class="label">女主</span><span class="chips"></span>
+        <span class="inputWrap"><input id="femaleInput" placeholder="打字找候選，Enter 加入"><span class="sugg"></span></span>
+      </div>
+    </div>
+    <div class="row"><span class="label">候選</span><span id="candidates"></span></div>
+    <div class="row">
+      <input id="note" placeholder="備註（非一對一、配角、其他說明）">
+      <button id="unknownBtn" type="button">無法判斷</button>
+      <button id="doneBtn" type="button" class="primary">✓ 標成已完成</button>
+    </div>
+  </header>
+
+  <aside id="side">
+    <input id="search" placeholder="搜尋書名或作者">
+    <select id="filter">
+      <option value="all">全部</option>
+      <option value="未開始">未開始</option>
+      <option value="標記中">標記中</option>
+      <option value="已完成">已完成</option>
+      <option value="無法判斷">無法判斷</option>
+      <option value="mine">我標的</option>
+    </select>
+    <div class="exportRow">
+      <button id="exportBtn" type="button">匯出 CSV</button>
+      <label><input id="exportDone" type="checkbox"> 只匯出已完成</label>
+    </div>
+    <ul id="bookList"></ul>
+  </aside>
+
+  <main id="main">
+    <div id="blurb"></div>
+    <div id="reader"></div>
+  </main>
+  <button id="addSel" type="button" hidden>加為名字</button>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="lib.js"></script>
+<script src="app.js"></script>
+<script>CPApp.init();</script>
+</body>
+</html>
