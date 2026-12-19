@@ -10,7 +10,7 @@
   const S = {
     client: null, me: null, books: [], byId: new Map(), tags: new Map(),
     cur: null, tag: null, loadedAt: null, texts: [], src: null,
-    active: "male", timer: null, conflict: false, saving: null,
+    active: "male", editing: null, timer: null, conflict: false, saving: null,
   };
 
   // ---------- 資料 ----------
@@ -89,6 +89,7 @@
     S.conflict = false;
     $("#conflict").hidden = true;
     S.tag = JSON.parse(JSON.stringify(tagOf(id)));
+    S.editing = null;
     S.loadedAt = S.tag.updated_at;
     $("#bookTitle").textContent = `《${b.title}》${b.author || ""}`;
     $("#note").value = S.tag.note || "";
@@ -117,8 +118,7 @@
 
   function nameList() {
     const out = [];
-    for (const n of S.tag.male) out.push({ name: n, cls: "male" });
-    for (const n of S.tag.female) out.push({ name: n, cls: "female" });
+    for (const f of ["male", "female"]) for (const e of S.tag[f]) for (const n of CP.personNames(e)) out.push({ name: n, cls: f });
     for (const c of S.cur.candidates || []) out.push({ name: c.name, cls: "cand" });
     return out;
   }
@@ -143,27 +143,99 @@
     for (const f of ["male", "female"]) {
       const el = $(`#${f}Field`);
       el.classList.toggle("active", S.active === f);
-      el.querySelector(".chips").innerHTML = S.tag[f].map((n) =>
-        `<span class="chip" data-name="${CP.esc(n)}">${CP.esc(n)}<button type="button" class="x" title="移除">✕</button></span>`).join("");
+      const ed = S.editing && S.editing.f === f ? S.editing.i : -1;
+      el.querySelector(".chips").innerHTML = S.tag[f].map((n, i) =>
+        `<span class="chip${i === ed ? " editing" : ""}" data-i="${i}" data-name="${CP.esc(n)}" title="點一下編輯別名；可把名字拖到這裡當別名">` +
+        `<span class="nm">${CP.esc(n)}</span><button type="button" class="x" title="移除">✕</button></span>`).join("");
+      const old = el.querySelector(".pedit");
+      if (old) old.remove();
+      if (ed >= 0) el.insertAdjacentHTML("beforeend", editorHtml(S.tag[f][ed]));
     }
   }
 
-  // ---------- 編輯 ----------
-  function setActive(f) { S.active = f; renderFields(); }
+  function editorHtml(entry) {
+    const p = CP.parsePerson(entry);
+    const btn = (act, n, txt, tip) => `<button type="button" data-act="${act}" data-n="${CP.esc(n)}" title="${tip}">${txt}</button>`;
+    const pn = (n, main) => `<span class="pn${main ? " main" : ""}">${CP.esc(n)}` +
+      (main ? "<b>主名</b>" : btn("main", n, "設為主名", "改用這個當主名")) + btn("del", n, "✕", "刪掉這個名字") + "</span>";
+    return `<div class="pedit"><span class="label">同一個人：</span>${pn(p.main, true)}${p.aliases.map((a) => pn(a, false)).join("")}` +
+      `<input class="aliasInput" placeholder="加別名，Enter；也可點內文的名字">` +
+      `<button type="button" data-act="close">完成</button></div>`;
+  }
 
-  function addName(name, field) {
-    name = (name || "").trim();
-    if (!S.cur || !name) return;
-    const f = field || S.active;
-    const other = f === "male" ? "female" : "male";
-    S.tag[other] = S.tag[other].filter((n) => n !== name);
-    if (!S.tag[f].includes(name)) S.tag[f].push(name);
+  // ---------- 編輯 ----------
+  function setActive(f) { if (S.active !== f) { S.active = f; renderFields(); } }
+
+  // 一個人 = 「主名(別名、別名)」字串。同一個名字只能屬於一個人。
+  // 從欄位 f 拿掉這些名字（keep 那一格除外）；主名被拿掉就由第一個別名遞補，沒名字了就刪掉那個人。
+  function stripNames(f, names, keep) {
+    let ki = -1;
+    const out = [];
+    S.tag[f].forEach((e, i) => {
+      if (i === keep) { ki = out.length; out.push(e); return; }
+      const p = CP.parsePerson(e);
+      const rest = [p.main, ...p.aliases].filter((n) => !names.includes(n));
+      if (rest.length) out.push(CP.formatPerson({ main: rest[0], aliases: rest.slice(1) }));
+      else if (S.editing && S.editing.f === f && S.editing.i === i) S.editing = null;
+      else if (S.editing && S.editing.f === f && S.editing.i > i) S.editing.i--;
+    });
+    S.tag[f] = out;
+    return ki;
+  }
+
+  function addName(raw, field) {
+    if (!S.cur) return;
+    if (!field && S.editing) return addAliasTo(S.editing.f, S.editing.i, raw);
+    const entry = CP.normPerson(raw);
+    if (!entry) return;
+    const f = field || S.active, names = CP.personNames(entry);
+    stripNames(f === "male" ? "female" : "male", names);
+    const j = S.tag[f].findIndex((e) => CP.personNames(e).some((n) => names.includes(n)));
+    if (j >= 0) S.tag[f][j] = CP.addAlias(S.tag[f][j], entry);
+    else S.tag[f].push(entry);
     edited();
   }
 
-  function removeName(f, name) {
-    S.tag[f] = S.tag[f].filter((n) => n !== name);
+  function addAliasTo(f, i, raw) {
+    const names = CP.personNames(CP.normPerson(raw));
+    if (!names.length || !S.tag[f][i]) return;
+    stripNames(f === "male" ? "female" : "male", names);
+    const own = CP.personNames(S.tag[f][i]);
+    const k = stripNames(f, names.filter((n) => !own.includes(n)), i);
+    S.tag[f][k] = CP.addAlias(S.tag[f][k], names.join("、"));
+    if (S.editing && S.editing.f === f) S.editing.i = k;
     edited();
+  }
+
+  function removeName(f, i) {
+    S.tag[f].splice(i, 1);
+    if (S.editing && S.editing.f === f) {
+      if (S.editing.i === i) S.editing = null;
+      else if (S.editing.i > i) S.editing.i--;
+    }
+    edited();
+  }
+
+  function editPerson(f, i, act, n) {
+    const p = CP.parsePerson(S.tag[f][i]);
+    if (act === "main") {
+      p.aliases = [p.main, ...p.aliases.filter((a) => a !== n)];
+      p.main = n;
+    } else if (act === "del") {
+      if (n !== p.main) p.aliases = p.aliases.filter((a) => a !== n);
+      else if (p.aliases.length) p.main = p.aliases.shift();
+      else return removeName(f, i);
+    }
+    S.tag[f][i] = CP.formatPerson(p);
+    edited();
+  }
+
+  function openEditor(f, i) {
+    S.editing = i == null ? null : { f, i };
+    S.active = f;
+    renderFields();
+    const ai = document.querySelector(`#${f}Field .aliasInput`);
+    if (ai) ai.focus();
   }
 
   function edited() {
@@ -261,6 +333,11 @@
     a.remove();
   }
 
+  function refocus(f) {
+    const ai = document.querySelector(`#${f}Field .aliasInput`);
+    if (ai) ai.focus();
+  }
+
   // ---------- 事件 ----------
   function bind() {
     $("#loginForm").addEventListener("submit", onLogin);
@@ -292,15 +369,25 @@
     for (const f of ["male", "female"]) {
       const el = $(`#${f}Field`), inp = $(`#${f}Input`), sugg = el.querySelector(".sugg");
       el.addEventListener("click", (e) => {
+        const pe = e.target.closest(".pedit");
+        if (pe) {
+          const b = e.target.closest("button[data-act]");
+          if (b && b.dataset.act === "close") openEditor(f, null);
+          else if (b) { editPerson(f, S.editing.i, b.dataset.act, b.dataset.n); refocus(f); }
+          return;
+        }
         const x = e.target.closest(".chip .x");
-        if (x) { removeName(f, x.closest(".chip").dataset.name); return; }
+        if (x) { removeName(f, +x.closest(".chip").dataset.i); return; }
+        const chip = e.target.closest(".chip");
+        if (chip) { const i = +chip.dataset.i; openEditor(f, S.editing && S.editing.f === f && S.editing.i === i ? null : i); return; }
         const s = e.target.closest(".sugg button");
         if (s) { addName(s.dataset.name, f); inp.value = ""; sugg.innerHTML = ""; return; }
         setActive(f);
       });
       inp.addEventListener("focus", () => setActive(f));
       inp.addEventListener("input", () => {
-        const cands = (S.cur ? S.cur.candidates || [] : []).map((c) => c.name);
+        const used = new Set(["male", "female"].flatMap((g) => S.tag[g].flatMap(CP.personNames)));
+        const cands = (S.cur ? S.cur.candidates || [] : []).map((c) => c.name).filter((n) => !used.has(n));
         sugg.innerHTML = CP.suggest(inp.value, cands).map((n) => `<button type="button" data-name="${CP.esc(n)}">${CP.esc(n)}</button>`).join("");
       });
       inp.addEventListener("keydown", (e) => {
@@ -309,10 +396,19 @@
       });
       el.addEventListener("dragover", (e) => { e.preventDefault(); el.classList.add("dragover"); });
       el.addEventListener("dragleave", () => el.classList.remove("dragover"));
+      el.addEventListener("keydown", (e) => {
+        const ai = e.target.closest && e.target.closest(".aliasInput");
+        if (!ai || !S.editing) return;
+        if (e.key === "Enter") { addAliasTo(f, S.editing.i, ai.value); refocus(f); }
+        if (e.key === "Escape") openEditor(f, null);
+      });
       el.addEventListener("drop", (e) => {
         e.preventDefault();
         el.classList.remove("dragover");
-        addName(e.dataTransfer.getData("text/plain"), f);
+        const name = e.dataTransfer.getData("text/plain");
+        const chip = e.target.closest && e.target.closest(".chip");
+        if (chip) addAliasTo(f, +chip.dataset.i, name);
+        else addName(name, f);
       });
     }
     // 選取內文 -> 「加為名字」

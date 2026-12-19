@@ -61,5 +61,30 @@
     return current;
   }
 
-  return { esc, highlight, suggest, checkConflict, toCSV, pickDefaultSource, nextStatus };
+  // 一個人 = 一個字串「主名(別名1、別名2)」：半形括號、頓號；輸入也接受全形括號與逗號
+  function parsePerson(s) {
+    const m = String(s || "").trim().match(/^([^(（]*)[(（]([^)）]*)[)）]?\s*$/);
+    const main = (m ? m[1] : String(s || "")).trim();
+    const aliases = [];
+    for (const a of (m ? m[2] : "").split(/[、,，/／]/)) {
+      const x = a.trim();
+      if (x && x !== main && !aliases.includes(x)) aliases.push(x);
+    }
+    return { main, aliases };
+  }
+
+  function formatPerson(p) {
+    return p.main ? p.main + (p.aliases.length ? "(" + p.aliases.join("、") + ")" : "") : "";
+  }
+
+  const normPerson = (s) => formatPerson(parsePerson(s));
+  const personNames = (s) => { const p = parsePerson(s); return p.main ? [p.main, ...p.aliases] : []; };
+
+  function addAlias(entry, alias) {
+    const p = parsePerson(entry);
+    for (const n of personNames(alias)) if (n !== p.main && !p.aliases.includes(n)) p.aliases.push(n);
+    return formatPerson(p);
+  }
+
+  return { parsePerson, formatPerson, normPerson, personNames, addAlias, esc, highlight, suggest, checkConflict, toCSV, pickDefaultSource, nextStatus };
 });
